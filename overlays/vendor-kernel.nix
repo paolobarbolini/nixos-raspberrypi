@@ -25,6 +25,19 @@ let
     pkgs: version: models:
     let
       argsFor = (import ../pkgs/linux-rpi/kernels.nix { inherit pkgs; })."v${version}";
+      # Backport of upstream 10a47fb67340, vendored because nixpkgs 26.11
+      # doesn't provide kernelPatches.tools_128bit_types
+      # (see https://github.com/NixOS/nixpkgs/pull/581990).
+      # Stable picked it up in these releases, where it no longer applies.
+      u128FixedIn = {
+        "6.1" = "6.1.193";
+        "6.6" = "6.6.163";
+        "6.12" = "6.12.119";
+        "6.18" = "6.18.65";
+      };
+      needsU128Backport = pkgs.lib.versionOlder argsFor.modDirVersion (
+        u128FixedIn.${pkgs.lib.versions.majorMinor argsFor.modDirVersion} or "7.3"
+      );
       linuxVersionForModel = rpiModel: {
         # in nixpkgs this is also in pkgs.linuxKernel.packages.<...>
         # see also https://github.com/NixOS/nixos-hardware/pull/927
@@ -44,11 +57,12 @@ let
                   request_key_helper
                 ]
                 # linux-headers >= 7.3 use __u128 in arm64 UAPI headers, older
-                # kernel trees lack the matching typedef in tools/
-                # apply the same patch as nixos does https://github.com/NixOS/nixpkgs/pull/581990
-                ++ pkgs.lib.optional (
-                  pkgs.kernelPatches ? tools_128bit_types && pkgs.lib.versionOlder argsFor.modDirVersion "7.3"
-                ) tools_128bit_types;
+                # kernel trees lack the matching typedef in tools/ and fail to
+                # build tools/bpf/resolve_btfids natively on aarch64.
+                ++ pkgs.lib.optional needsU128Backport {
+                  name = "tools-linux-types-add-128-bit-integer-types";
+                  patch = ../pkgs/linux-rpi/patches/tools-linux-types-add-128-bit-integer-types.patch;
+                };
               inherit rpiModel;
             }
             argsFor
