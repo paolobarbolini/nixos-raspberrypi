@@ -20,6 +20,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     hash = "sha256-Yp0gey6FbFHDaZEQBNGDwZ4rhF7l9xgj/Cg/9h5PXkY=";
   };
 
+  # raspberrypi-sys-mods gives debugfs to Raspberry Pi OS's administrators,
+  # the `sudo` group, which NixOS doesn't have: systemd-tmpfiles would skip
+  # the line. NixOS's administrators are `wheel`.
+  postPatch = ''
+    substituteInPlace usr/lib/tmpfiles.d/sys-kernel-debug.conf \
+      --replace-fail " root sudo " " root wheel "
+  '';
+
   installPhase = ''
     mkdir -p $out/lib/udev/rules.d
     mkdir -p $out/lib/tmpfiles.d
