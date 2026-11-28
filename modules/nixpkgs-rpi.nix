@@ -5,9 +5,15 @@
     (final: prev: {
       rpi = import nixos-raspberrypi.inputs.nixpkgs {
         inherit (prev.stdenv.hostPlatform) system;
-        config = {
-          inherit (prev.config) allowUnfree allowUnfreePredicate;
-        };
+        # Only the unfree settings the system's config has: a missing
+        # allowUnfreePredicate passed on anyway throws when it's read, and
+        # the imported nixpkgs' check-meta.nix (26.11+) reads it for every
+        # package.
+        config = builtins.intersectAttrs {
+          allowUnfree = null;
+          allowUnfreePredicate = null;
+          allowUnfreePackages = null;
+        } prev.config;
 
         overlays = [
           nixos-raspberrypi.overlays.bootloader
