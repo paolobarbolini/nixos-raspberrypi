@@ -200,7 +200,10 @@
             raspberrypiWirelessFirmware
             ;
 
-          argononed = pkgs.callPackage "${inputs.argononed}/OS/nixos/pkg.nix" { };
+          argononed = (pkgs.callPackage "${inputs.argononed}/OS/nixos/pkg.nix" { }).overrideAttrs (old: {
+            # the pinned input predates upstream's GCC 14 fix
+            patches = old.patches ++ [ ./pkgs/argononed/patches/timer-thread-signature.patch ];
+          });
 
           pisugar3-kmod =
             let
