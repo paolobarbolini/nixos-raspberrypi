@@ -120,15 +120,6 @@ final: prev: {
       "-Dpycamera=enabled"
       (prev.lib.mesonEnable "libunwind" false)
       (prev.lib.mesonEnable "rpi-awb-nn" false) # needs tensorflow-lite
-      # feature options added in libcamera 0.7.1, unused by the rpi pipelines.
-      # Disable them regardless of the recipe's qcam/softisp toggles to keep
-      # the build minimal. Older recipes (nixos-26.05) don't set them at all,
-      # and meson's auto_features=enabled would make them required.
-      (prev.lib.mesonEnable "libdw" false)
-      (prev.lib.mesonEnable "softisp-gpu" false)
-      (prev.lib.mesonEnable "apps-output-dng" false)
-      (prev.lib.mesonEnable "cam-output-sdl2" false)
-      (prev.lib.mesonEnable "cam-jpeg" false)
     ];
 
     meta = old.meta // {

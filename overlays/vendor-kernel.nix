@@ -25,19 +25,24 @@ let
     pkgs: version: models:
     let
       argsFor = (import ../pkgs/linux-rpi/kernels.nix { inherit pkgs; })."v${version}";
-      # Backport of upstream 10a47fb67340, vendored because nixpkgs 26.11
-      # doesn't provide kernelPatches.tools_128bit_types
-      # (see https://github.com/NixOS/nixpkgs/pull/581990).
-      # Stable picked it up in these releases, where it no longer applies.
-      u128FixedIn = {
-        "6.1" = "6.1.193";
-        "6.6" = "6.6.163";
-        "6.12" = "6.12.119";
-        "6.18" = "6.18.65";
-      };
-      needsU128Backport = pkgs.lib.versionOlder argsFor.modDirVersion (
-        u128FixedIn.${pkgs.lib.versions.majorMinor argsFor.modDirVersion} or "7.3"
-      );
+      # linux-headers >= 7.3 use __u128 in arm64 UAPI headers, older
+      # kernel trees lack the matching typedef in tools/
+      # apply the same patch as nixos did https://github.com/NixOS/nixpkgs/pull/581990 (removed in https://github.com/NixOS/nixpkgs/pull/592284)
+      inherit (import ../pkgs/linux-rpi/linux-patches.nix { inherit pkgs; }) tools_128bit_types;
+      needs_tools_128bit_types =
+        let
+          # isn't needed for 6.* kernels starting from the ones
+          # introduced in https://github.com/NixOS/nixpkgs/pull/592004
+          until =
+            {
+              "6.1" = "6.1.193";
+              "6.6" = "6.6.163";
+              "6.12" = "6.12.119";
+              "6.18" = "6.18.65";
+            }
+            .${pkgs.lib.versions.majorMinor argsFor.modDirVersion} or "7.3";
+        in
+        pkgs.lib.versionOlder argsFor.modDirVersion until;
       linuxVersionForModel = rpiModel: {
         # in nixpkgs this is also in pkgs.linuxKernel.packages.<...>
         # see also https://github.com/NixOS/nixos-hardware/pull/927
@@ -56,13 +61,19 @@ let
                   bridge_stp_helper
                   request_key_helper
                 ]
-                # linux-headers >= 7.3 use __u128 in arm64 UAPI headers, older
-                # kernel trees lack the matching typedef in tools/ and fail to
-                # build tools/bpf/resolve_btfids natively on aarch64.
-                ++ pkgs.lib.optional needsU128Backport {
-                  name = "tools-linux-types-add-128-bit-integer-types";
-                  patch = ../pkgs/linux-rpi/patches/tools-linux-types-add-128-bit-integer-types.patch;
-                };
+                ++ pkgs.lib.optional (needs_tools_128bit_types) tools_128bit_types;
+              # Explicitly disable these Pi 5's RP1 chip drivers on 32-bit ARM, enforcing the vendor kernel config
+              # No 32-bit Pi device has a RP1 chip, but nixpkgs enables every driver it
+              # can as a module, and these three divide 64-bit numbers in a
+              # way that breaks on 32-bit ARM ("__aeabi_uldivmod undefined").
+              structuredExtraConfig = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isAarch32 (
+                with pkgs.lib.kernel;
+                {
+                  PWM_RP1 = option no;
+                  I2C_DESIGNWARE_CORE = option no;
+                  VIDEO_RP1_CFE_DOWNSTREAM = option no;
+                }
+              );
               inherit rpiModel;
             }
             argsFor

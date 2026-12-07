@@ -7,8 +7,7 @@
         inherit (prev.stdenv.hostPlatform) system;
         # Only the unfree settings the system's config has: a missing
         # allowUnfreePredicate passed on anyway throws when it's read, and
-        # the imported nixpkgs' check-meta.nix (26.11+) reads it for every
-        # package.
+        # from 26.11 check-meta.nix reads it whenever allowUnfree is off.
         config = builtins.intersectAttrs {
           allowUnfree = null;
           allowUnfreePredicate = null;
